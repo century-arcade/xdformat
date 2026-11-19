@@ -418,15 +418,15 @@ The xd spec does not reserve any keys.
 ### Design (optional section)
 
 A `## Design` section describes per-cell visual attributes: circles, shading,
-colors, bars, and images.  [It replaces the v3 'Special' field, which designated
+colors, borders, and images.  [It replaces the v3 'Special' field, which designated
 lowercase a-z grid cells as "shaded" or "circle"; parsers may still encounter
 the v3 form in older files.]
 
-The section records how the puzzle looked as published.  Its circles, shading,
-colors and images are presentation only: they change nothing about the
-solution or the clues, and a reader that does not draw the puzzle may ignore
-them.  Bars are the exception.  In a barred grid they mark where entries end,
-so a reader that numbers the grid or derives entries from it needs them.
+The section records how the puzzle looked as published.  Everything in it is
+presentation only: it changes nothing about the solution, the entries, the
+numbering or the clues, and a reader that does not draw the puzzle may ignore
+the whole section.  A bar that ends an entry goes in the
+[Bars](#bars-optional-section) section.
 
 The section starts with one or more style definitions, each assigning
 CSS-like properties to a single character, followed by a design grid
