@@ -424,8 +424,8 @@ the v3 form in older files.]
 
 The section records how the puzzle looked as published.  Everything in it is
 presentation only: it changes nothing about the solution, the entries, the
-numbering or the clues, and a reader that does not draw the puzzle may ignore
-the whole section.  A bar that ends an entry goes in the
+numbering or the clues, and a reader who does not wish to draw the puzzle may
+ignore the whole section.  A bar that ends an entry goes in the
 [Bars](#bars-optional-section) section.
 
 The section starts with one or more style definitions, each assigning
