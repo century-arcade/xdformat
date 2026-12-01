@@ -453,8 +453,9 @@ Defined properties:
 * `background: shaded` -- the cell is shaded; the renderer chooses the color
 * `background: #RRGGBB` -- the cell has this background color
 * `color: #RRGGBB` -- the cell's letter is drawn in this color
-* `background-image: url('...')` -- an image drawn in the cell
-* `background-size: N M` -- the image spans N cells to the right and M cells
+* `background-image: url('...')` -- an image drawn under the cell's letter
+* `foreground-image: url('...')` -- an image drawn over the cell's letter
+* `background-size: N M` -- an image spans N cells to the right and M cells
   downward; defaults to `1 1`
 * `border-top: true` -- a line drawn on the top edge of the cell
 * `border-left: true` -- a line drawn on the left edge of the cell
@@ -506,8 +507,8 @@ covers are left unstyled:
 crossword is drawn on a grid and a renderer sizes the cells, so an image's
 size is only meaningful as a count of them.]
 
-A cell may carry an image and a background together; the image is drawn over
-the background.
+A cell is drawn in this order: its background, or the black of a block;
+`background-image`; its number and letter; `foreground-image`.
 
 An image may be animated, as a GIF or an APNG is.  A reader that can play it
 should, and should not show a single frame in its place.
@@ -722,7 +723,7 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
   entry goes in the Bars section.
 * A design cell may carry a background color and a letter color, as published.
   A circle is `decoration: circle`, so that a cell can be circled and colored.
-* It is possible to represent background images in the grid
+* It is possible to represent images in the grid, under or over the letters
 * `## Design: dark` and `## Design: solved` sections override the Design
   section in dark mode and once the puzzle is solved.
 * [BREAKING] A clue line holds a ' ~ '-separated list of answers, usually of
