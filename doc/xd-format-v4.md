@@ -115,7 +115,9 @@ For the grid:
 * '\_' means a spacer or non-existing block (usually on the edges)
 * '?' is an unfilled cell: a cell that takes a letter, but whose solution is
   not known, as in a grid still being constructed, or a puzzle whose solution
-  is missing or only partly recovered
+  is missing or only partly recovered.  A solution that is missing (a
+  contest's answers held back, a book printed without its key) is written
+  with '?', not with a stand-in letter such as 'X', which reads as a solution
 * Any other character is a rebus key, declared in the 'Rebus' field
 
 ### Rebus
@@ -626,7 +628,8 @@ Decisions from the 2026-07-10 spec discussion with Puzzmo and Ingrid; details
 still open are tracked in [issues](https://github.com/century-arcade/xdformat/issues).
 
 * [BREAKING] Dropping using capitals in the grid to indicate special blocks (use `## Design`)
-* [BREAKING] `.` can now be used as a block
+* [BREAKING] `.` can now be used as a block.  [v3 used `.` for an empty
+  cell; those files need migrating to `?`.]
 * [BREAKING] `?` is reserved in the grid for an unfilled cell, and can no
   longer be a rebus key
 * An answer has a '?' for each unfilled cell in its entry.
