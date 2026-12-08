@@ -634,7 +634,7 @@ its entry says otherwise.
 
 ### Metadata fields
 
-The standard fields, which the spec defines:
+The standard fields:
 
 * `Title` -- the puzzle's title.
 * `Author` -- the constructor, or constructors.
@@ -643,7 +643,7 @@ The standard fields, which the spec defines:
 * `Date` -- the date the puzzle was first published, as `YYYY-MM-DD`.  Plain
   text.
 
-Other fields, which a reader may ignore:
+Additional fields:
 
 * `Byline` -- the credit exactly as published, when it says more than Author
   and Editor: initials, a pen name, an address, a split credit ("Puzzle by
@@ -658,8 +658,6 @@ Other fields, which a reader may ignore:
 
 ### Clue metadata keys
 
-A reader may ignore any of these.
-
 * `^Refs:` -- the other clues this one refers to, as clue references
   separated by spaces (`A1 ^Refs: A2 D4`).
 * `^Hint:` -- an easier clue for the same answer, which a solving app may show
@@ -667,8 +665,6 @@ A reader may ignore any of these.
 * `^Cite:` -- sources for the facts in the clue, as URLs separated by spaces.
 
 ### Sections
-
-A reader may ignore any of these.
 
 * `## Notes` -- notes about the puzzle, which a reader may show before the
   solve.  In a file with headings, this holds what a headingless file has
