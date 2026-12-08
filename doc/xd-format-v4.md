@@ -659,10 +659,6 @@ its entry says otherwise.
 * `^Hint:` -- an easier clue for the same answer, which a solving app may show
   when the solver asks for help.
 * `^Cite:` -- sources for the facts in the clue, as URLs separated by spaces.
-* `^Printed:` -- the clue's label exactly as the source printed it, when that
-  differs from its xd reference (`A6 ^Printed: 4-5`).  Plain text.
-* `^Fits:` -- the label that fits the grid, when the printed one is a
-  misprint.  Plain text.
 
 ### Sections
 
@@ -709,7 +705,7 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
 * A Community conventions part lists the metadata fields, clue metadata
   keys and sections that tools agree on, apart from the syntax.  It
   describes the standard fields, and adds Byline, Meta, Meta-Answer, Notes,
-  `^Hint:`, `^Cite:`, `^Printed:`, `^Fits:`, `## Notes`, `## End Message`
+  `^Hint:`, `^Cite:`, `## Notes`, `## End Message`
   and `## Start`.
 * The `## Design` section (adopted from Puzzmo's extension, without its
   `<style>` wrapper) replaces the 'Special' field and lowercase special cells.
