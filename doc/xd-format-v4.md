@@ -507,8 +507,9 @@ covers are left unstyled:
 crossword is drawn on a grid and a renderer sizes the cells, so an image's
 size is only meaningful as a count of them.]
 
-A cell is drawn in this order: its background, or the black of a block;
-`background-image`; its number and letter; `foreground-image`.
+A cell is drawn in this order: its background, or the fill of a block;
+`background-image`; its circle, borders, number and letter;
+`foreground-image`.  A block may be styled like any other cell.
 
 An image may be animated, as a GIF or an APNG is.  A reader that can play it
 should, and should not show a single frame in its place.
