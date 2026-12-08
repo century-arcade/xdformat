@@ -91,11 +91,12 @@ stays supported; new files should use headings.]
 ### Metadata
 
 The metadata section is a set of metadata fields, one per line, each a
-`Key: value` pair.  The spec gives a meaning to one field, Rebus (see
-[Grid](#grid)).  The fields in common use, such as Title and Author, are
-listed in [Community conventions](#community-conventions).  A reader
-ignores a field it does not know.  Multiple fields with the same key are not
-allowed.
+`Key: value` pair.  Title, Author, Editor, Copyright, and Date are the standard
+metadata fields: a writer that has one of these should write it under that
+key.  Rebus is described under [Grid](#grid).  These and the other fields in
+common use are listed in [Community conventions](#community-conventions).  A
+reader ignores a field it does not know.  Multiple fields with the same key
+are not allowed.
 
 Field keys are case-insensitive: `Title:`, `title:`, and `TITLE:` are
 equivalent.
@@ -625,8 +626,9 @@ An empty literal, `{\\}`, is a line break.
 ## Community conventions
 
 The xd specification above says how a file is read.  This part names the
-metadata fields, clue metadata keys and sections that tools have agreed to
-use collectively.
+metadata fields, clue metadata keys and sections that tools have agreed on.
+A writer that records one of these things should use the name given here.  A
+reader may ignore any of them.
 
 A value is free text and may carry [xdown](#xdown-formatting) markup, unless
 its entry says otherwise.
@@ -705,8 +707,8 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
   (`12345=CIGAR|PENIS`).
 * A clue line ending in ' ~' has an empty answer.
 * A Community conventions part lists the metadata fields, clue metadata
-  keys and sections that tools agree on, apart from the syntax.  It takes
-  over the list of standard fields, and adds Byline, Meta, Meta-Answer,
+  keys and sections that tools agree on, apart from the syntax.  It
+  describes the standard fields, and adds Byline, Meta, Meta-Answer, Notes,
   `^Hint:`, `^Cite:`, `^Printed:`, `^Fits:`, `## Notes`, `## End Message`
   and `## Start`.
 * The `## Design` section (adopted from Puzzmo's extension, without its
