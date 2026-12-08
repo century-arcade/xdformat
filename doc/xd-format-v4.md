@@ -627,13 +627,14 @@ An empty literal, `{\\}`, is a line break.
 
 The xd specification above says how a file is read.  This part names the
 metadata fields, clue metadata keys and sections that tools have agreed on.
-A writer that records one of these things should use the name given here.  A
-reader may ignore any of them.
+A writer that records one of these things should use the name given here.
 
 A value is free text and may carry [xdown](#xdown-formatting) markup, unless
 its entry says otherwise.
 
 ### Metadata fields
+
+The standard fields, which the spec defines:
 
 * `Title` -- the puzzle's title.
 * `Author` -- the constructor, or constructors.
@@ -641,6 +642,9 @@ its entry says otherwise.
 * `Copyright` -- the copyright notice.
 * `Date` -- the date the puzzle was first published, as `YYYY-MM-DD`.  Plain
   text.
+
+Other fields, which a reader may ignore:
+
 * `Byline` -- the credit exactly as published, when it says more than Author
   and Editor: initials, a pen name, an address, a split credit ("Puzzle by
   John Doe, clues by Mary Jane").  Author and Editor still name the people.
@@ -654,6 +658,8 @@ its entry says otherwise.
 
 ### Clue metadata keys
 
+A reader may ignore any of these.
+
 * `^Refs:` -- the other clues this one refers to, as clue references
   separated by spaces (`A1 ^Refs: A2 D4`).
 * `^Hint:` -- an easier clue for the same answer, which a solving app may show
@@ -661,6 +667,8 @@ its entry says otherwise.
 * `^Cite:` -- sources for the facts in the clue, as URLs separated by spaces.
 
 ### Sections
+
+A reader may ignore any of these.
 
 * `## Notes` -- notes about the puzzle, which a reader may show before the
   solve.  In a file with headings, this holds what a headingless file has
