@@ -424,16 +424,22 @@ The spec gives no key a meaning.  The keys in common use are listed in
 ### Design (optional section)
 
 A `## Design` section describes per-cell visual attributes: circles, shading,
-bars, and images.  [It replaces the v3 'Special' field, which designated
+colors, borders, and images.  [It replaces the v3 'Special' field, which designated
 lowercase a-z grid cells as "shaded" or "circle"; parsers may still encounter
 the v3 form in older files.]
+
+The section records how the puzzle looked as published.  Everything in it is
+presentation only: it changes nothing about the solution, the entries, the
+numbering or the clues, and a reader who does not wish to draw the puzzle may
+ignore the whole section.  A bar that ends an entry goes in the
+[Bars](#bars-optional-section) section.
 
 The section starts with one or more style definitions, each assigning
 CSS-like properties to a single character, followed by a design grid
 of the same dimensions as the puzzle grid, marking each styled cell with its
 style character and each unstyled cell with '.':
 
-    O { background: circle }
+    O { decoration: circle }
     S { background: shaded }
 
     ...O...
@@ -449,15 +455,35 @@ Style characters are case-sensitive: a design may use both 'A'-'Z' and
 
 Defined properties:
 
-* `background: circle` -- a circle in the cell
+* `decoration: circle` -- a circle in the cell
 * `background: shaded` -- the cell is shaded; the renderer chooses the color
-* `background-image: url('...')` -- an image drawn in the cell
-* `background-image: ref(key)` -- the same, with the image taken from the
+* `background: #RRGGBB` -- the cell has this background color
+* `color: #RRGGBB` -- the cell's letter is drawn in this color
+* `background-image: url('...')` -- an image drawn under the cell's letter
+* `foreground-image: url('...')` -- an image drawn over the cell's letter
+* `ref(key)` in place of `url('...')` -- the image is taken from the
   [Media](#media-optional-section) section
-* `background-size: N M` -- the image spans N cells to the right and M cells
+* `background-size: N M` -- an image spans N cells to the right and M cells
   downward; defaults to `1 1`
 * `border-top: true` -- a line drawn on the top edge of the cell
 * `border-left: true` -- a line drawn on the left edge of the cell
+
+A color is a '#' followed by six hexadecimal digits, red, green and blue, in
+either case: `#FF69B4`.  It is the color as published; where the source only
+says that a cell is shaded, use `background: shaded`.  A property holds one
+color.  [Other color forms, such as names, three-digit hex and `rgb()`, are
+not accepted, so that a color has one spelling.]
+
+A cell may be circled and colored together:
+
+    R { decoration: circle; background: #FF69B4 }
+    W { background: #000000; color: #FFFFFF }
+
+The syntax is borrowed from CSS, but this is not CSS.  There is no cascade
+beyond the variants below, no inheritance between cells, and no selector
+other than a single style character.  The properties above are the whole
+list.  A reader ignores a property it does not know, and a value it does not
+understand for a property it does, and keeps the rest of the definition.
 
 An image is given as a CSS `url()` with a quoted argument.  The url is either
 a data URI, which keeps the image in the file, or a reference to an image
@@ -494,8 +520,12 @@ covers are left unstyled:
 crossword is drawn on a grid and a renderer sizes the cells, so an image's
 size is only meaningful as a count of them.]
 
-A cell may carry an image and a background together; the image is drawn over
-the background.
+A cell is drawn in this order: its background, or the fill of a block;
+`background-image`; its circle, borders, number and letter;
+`foreground-image`.  A block may be styled like any other cell.
+
+An image may be animated, as a GIF or an APNG is.  A reader that can play it
+should, and should not show a single frame in its place.
 
 The CSS-like parser should be able to handle:
 
@@ -506,7 +536,7 @@ The CSS-like parser should be able to handle:
 
     ```css
     A {
-      background: circle;
+      decoration: circle;
       border-top: true;
     }
     ```
@@ -514,20 +544,59 @@ The CSS-like parser should be able to handle:
 * Re-opening a character:
 
     ```css
-    A { background: circle }
+    A { decoration: circle }
     A { border-top: true }
     ```
 
-* Opening many characters at once with a comma: `A, B { background: circle }`
-* Separating many properties via semi colons: `A { background: circle; border-top: true }`
-* An optional trailing semi colon after the last property: `A { background: circle; }`
+* Opening many characters at once with a comma: `A, B { decoration: circle }`
+* Separating many properties via semi colons: `A { decoration: circle; border-top: true }`
+* An optional trailing semi colon after the last property: `A { decoration: circle; }`
 * Quoted values inside a rule body, within which none of `}`, `:`, `;` or
   `,` delimits
 * Rejecting a comma inside a rule body, where it is never a separator:
   `background-size: 2 2`, never `background-size: 2, 2`
 
-Explicit colors and light/dark variants are under discussion in
-[#5](https://github.com/century-arcade/xdformat/issues/5).
+#### Design variants
+
+A design can change with the state of the reader.  A variant is a section
+headed `## Design:` and one or more modes, with style definitions and no
+design grid:
+
+    ## Design
+
+    R { background: #FF69B4 }
+
+    .....
+    .RRR.
+    ..C..
+
+    ## Design: dark
+
+    R { background: #C71585 }
+
+    ## Design: solved
+
+    C { decoration: circle }
+
+Defined modes:
+
+* `dark` -- the reader is showing a dark theme
+* `solved` -- the puzzle has been solved
+
+A variant applies when all of its modes hold.  A reader starts from the
+Design section and applies `dark`, then `solved`, then `dark solved`.  Each
+overrides only the properties it names, the same merge as re-opening a
+character.
+
+A variant cannot mark new cells.  A character may be in the design grid with
+no definition in the Design section, as C is above.
+
+`none` turns a property off: `background: none`.
+
+A reader skips a variant with a mode it does not know.  [An older reader then
+never shows the solver something meant for after the solve.]
+
+Modes are case-insensitive and their order in a heading does not matter.
 
 ### xdown Formatting
 
@@ -664,8 +733,8 @@ line and is not quoted.  A key is made of letters, digits, '-' and '\_', is
 case-insensitive, and is defined once.  Blank lines are ignored.
 
 An entry is used by naming its key: `ref: whale` on an image or a clip in a
-clue, a metadata field or the notes, and `ref(petal)` for a `background-image`
-in the Design section.  Every `ref` names a key that the section defines.  An
+clue, a metadata field or the notes, and `ref(petal)` for an image in the
+Design section.  Every `ref` names a key that the section defines.  An
 entry may be used more than once.
 
 When a file has a media section, it is the last section in the file.  [The
@@ -774,7 +843,11 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
 * [BREAKING] The Design properties `bar-top` and `bar-left` are renamed
   `border-top` and `border-left`.  They are only drawn; a bar that ends an
   entry goes in the Bars section.
-* It is possible to represent background images in the grid
+* A design cell may carry a background color and a letter color, as published.
+  A circle is `decoration: circle`, so that a cell can be circled and colored.
+* It is possible to represent images in the grid, under or over the letters
+* `## Design: dark` and `## Design: solved` sections override the Design
+  section in dark mode and once the puzzle is solved.
 * [BREAKING] A clue line holds a ' ~ '-separated list of answers, usually of
   size one; a Schrödinger slot can list more than one fill.  A tool
   that expects one answer should take the first, or at least not fail on a
@@ -793,7 +866,7 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
   than a positional list of parts.
 * A `{%clip%}` span carries a sound or a video.
 * A `## Media` section, last in the file, holds a puzzle's images, sounds and
-  videos by key.  An image, a clip or a `background-image` refers to an entry
+  videos by key.  An image, a clip or a Design image refers to an entry
   with `ref`, in place of giving the URI where it is used.
 * A `{\literal\}` span passes its content through untouched; it replaces
   backslash escapes, and is how a clue body writes ' ~ '.
