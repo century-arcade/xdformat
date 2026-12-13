@@ -552,8 +552,9 @@ The CSS-like parser should be able to handle:
 * Opening many characters at once with a comma: `A, B { decoration: circle }`
 * Separating many properties via semi colons: `A { decoration: circle; border-top: true }`
 * An optional trailing semi colon after the last property: `A { decoration: circle; }`
-* Quoted values inside a rule body, within which none of `}`, `:`, `;` or
-  `,` delimits
+* Quoted values inside a rule body, in `'` or `"`, within which none of `}`,
+  `:`, `;` or `,` delimits.  The mark that quotes a value is written twice to
+  stand for itself: `'Vinod''s photo'`
 * Rejecting a comma inside a rule body, where it is never a separator:
   `background-size: 2 2`, never `background-size: 2, 2`
 
@@ -866,6 +867,8 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
   later version can add span types.
 * Links and images take named attributes (`href`, `src`, `display`) rather
   than a positional list of parts.
+* A value is quoted with `'` or `"`, in a Design rule or a markup attribute,
+  and the mark that quotes it is written twice to stand for itself.
 * A `{%clip%}` span carries a sound or a video.
 * A `## Media` section, last in the file, holds a puzzle's images, sounds and
   videos by key.  An image, a clip or a Design image refers to an entry
