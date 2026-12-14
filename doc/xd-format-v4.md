@@ -654,13 +654,6 @@ body in the [Design](#design-optional-section) section.  A value containing
 
     src: 'data:image/png;base64,iVBORw0KGgo='
 
-A value is quoted with `'` or `"`, and the other mark is literal inside it.
-A backslash before a quote mark or another backslash makes that character
-literal; before anything else it is ordinary text:
-
-    credit: "Vinod's collection"
-    credit: 'Vinod\'s "Doha" set'
-
 The attributes start at the first '|' outside of any nested span, so the
 content may itself contain markup.  A renderer ignores an attribute it does
 not know, so a later version can add one without breaking a file.
