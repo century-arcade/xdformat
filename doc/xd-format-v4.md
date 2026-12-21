@@ -144,8 +144,10 @@ On top of the grammar:
 
 * Every rebus key in the grid is declared, and no key is declared twice,
   whether in two rules or twice in one.  A declared key that isn't in the grid
-  is ignored.  A key cannot be '=', '|', ',', '(', ')' or '\', so those can't
-  appear in the grid.
+  is ignored.
+* A key cannot be a character the grid gives another meaning: 'A'-'Z', '#',
+  '.', '\_' or '?'.  A lowercase letter can be a key.  Nor can a key be '=',
+  '|', ',', '(', ')' or '\', so those can't appear in the grid.
 * An option of a rule with several keys has one segment per key.
 
 [',' separated rules in v3.  It is reserved so that a v3 field such as
@@ -798,6 +800,9 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
 * [BREAKING] `.` can now be used as a block
 * [BREAKING] `?` is reserved in the grid for an unfilled cell, and can no
   longer be a rebus key
+* [BREAKING] An uppercase letter can no longer be a rebus key: a v3 field
+  such as `X=TEN` is an error, and needs migrating to a lowercase letter or
+  another key.  '#', '.' and '\_' can't be keys either.
 * An answer has a '?' for each unfilled cell in its entry.
 * [BREAKING] The 'Cluegroup' field is dropped
 * Section headings are recommended, and required to use a design section; the
