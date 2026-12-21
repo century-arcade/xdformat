@@ -1,0 +1,2 @@
+*.xd text eol=lf -whitespace
+*.json text eol=lf
