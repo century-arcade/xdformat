@@ -9,13 +9,13 @@ Converters from other puzzle formats need the [convert] extra:
 __version__ = '0.2.0'
 
 from .xdfile import (
-    xdfile, parse,
+    xdfile, parse, Clue, Entry,
     Error, IncompletePuzzleParse, PuzzleParseError,
     BLOCK_CHAR, OPEN_CHAR, UNKNOWN_CHAR, NON_ANSWER_CHARS, REBUS_SEP,
 )
 
 __all__ = [
-    'xdfile', 'parse',
+    'xdfile', 'parse', 'Clue', 'Entry',
     'Error', 'IncompletePuzzleParse', 'PuzzleParseError',
     'BLOCK_CHAR', 'OPEN_CHAR', 'UNKNOWN_CHAR', 'NON_ANSWER_CHARS', 'REBUS_SEP',
 ]

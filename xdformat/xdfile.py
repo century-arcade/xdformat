@@ -5,23 +5,13 @@ See doc/xd-format.md for the format specification.
 
 import re
 import string
+from collections import namedtuple
 
+from . import design as xddesign
+from . import rebus as xdrebus
+from . import xdown
+from .errors import Error, IncompletePuzzleParse, PuzzleParseError  # noqa: F401 (re-exported)
 from .utils import parse_pathname, warn
-
-
-class Error(Exception):
-    pass
-
-
-class IncompletePuzzleParse(Error):
-    """Error while parsing source puzzle"""
-    def __init__(self, xd, msg=""):
-        Error.__init__(self, msg)
-        self.xd = xd
-
-
-class PuzzleParseError(Error):
-    pass
 
 
 REBUS_SEP = " "
@@ -32,7 +22,8 @@ BLOCK_CHAR = '#'
 OPEN_CHAR = '_'
 ASIAN_BLOCK_CHAR = '■'  # U+25A0
 ASIAN_OPEN_CHAR = '＿'  # U+FF3F
-NON_ANSWER_CHARS = [BLOCK_CHAR, OPEN_CHAR, ASIAN_BLOCK_CHAR, ASIAN_OPEN_CHAR]  # UNKNOWN_CHAR is a wildcard answer character
+DOT_BLOCK_CHAR = '.'  # spec 4.0: '.' is a block too
+NON_ANSWER_CHARS = [BLOCK_CHAR, DOT_BLOCK_CHAR, OPEN_CHAR, ASIAN_BLOCK_CHAR, ASIAN_OPEN_CHAR]  # UNKNOWN_CHAR is a wildcard answer character
 EOL = '\n'
 SECTION_SEP = EOL + EOL
 
@@ -40,6 +31,11 @@ SECTION_SEP = EOL + EOL
 # section.  Names are case-insensitive; sections other than these are ignored.
 SECTION_HEADING_RE = re.compile(r'^\s*##\s+(.+?)\s*$')
 SECTION_NUMBERS = {'metadata': 1, 'grid': 2, 'clues': 3}
+NOTES_SECTION = 4
+PLACED_REFERENCE_RE = re.compile(r'^([AD])(\d+)$')
+MEDIA_KEY_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+DESIGN_REF_RE = re.compile(r'\bref\(\s*([^)]*?)\s*\)')
+BAR_CHARS = '.|-+'
 
 # Spec 3.0: clue metadata, on the line after its clue: 'A1 ^Refs: A2 D4'.
 # The reference has no '.', which is what tells it from a clue line.
@@ -48,8 +44,44 @@ HEADER_ORDER = ['title', 'author', 'editor', 'copyright', 'number', 'date',
                 'relation', 'special', 'rebus', 'cluegroup', 'description', 'notes']
 
 
+Entry = namedtuple('Entry', 'ref direction number row col length')
+
+
+class Clue(tuple):
+    """One clue line.  It unpacks as (pos, body, answer), as clues always
+    have: pos is ("A", 21) for an Across or Down clue and ("", "1-2") for any
+    other reference, and answer is the first answer or "".  The line as spec
+    4.0 reads it is in .ref and .answers, a list that may be empty and may
+    hold "" for an empty answer."""
+    def __new__(cls, ref, body, answers):
+        m = PLACED_REFERENCE_RE.match(ref)
+        pos = (m.group(1), int(m.group(2))) if m else ("", ref)
+        self = tuple.__new__(cls, (pos, body, answers[0] if answers else ""))
+        self.ref = ref
+        self.body = body
+        self.answers = list(answers)
+        return self
+
+
+def parse_clue_line(line):
+    """A clue line as a Clue: the reference runs to the first '.', the body
+    to the first ' ~ ', and each answer is the first word after a ' ~ '.  A
+    ' ~' that ends the line is an empty answer, listed last."""
+    ref, dot, rest = line.partition(".")
+    assert dot and ref.strip(), "no clue number: " + line
+    rest = rest.rstrip()
+    empty = rest.endswith(" ~") or rest == "~"
+    if empty:
+        rest = rest[:-1].rstrip()
+    body, *after = rest.split(" ~ ")
+    answers = [(part.split() or [""])[0] for part in after]
+    if empty:
+        answers.append("")
+    return Clue(ref.strip(), body.strip(), answers)
+
+
 def parse(fn):
-    return xdfile(open(fn).read(), filename=fn)
+    return xdfile(open(fn, encoding="utf-8").read(), filename=fn)
 
 
 class xdfile:
@@ -60,6 +92,7 @@ class xdfile:
         self.clues = []  # list of (("A", 21), "{*Bold*}, {/italic/}, {_underscore_}, or {-overstrike-}", "MARKUP")
         self.clue_metadata = {}  # [index in self.clues] -> list of (key, value)
         self.notes = ""
+        self.sections = []  # other sections of a file with headings, in order: [name, lines]
 
         if xd_contents:
             self.parse_xd(xd_contents)
@@ -104,6 +137,11 @@ class xdfile:
 
     def get_header(self, fieldname):
         v = self.headers.get(fieldname)
+        if v is None:  # field keys are case-insensitive
+            for k in self.headers:
+                if k.lower() == fieldname.lower():
+                    v = self.headers[k]
+                    break
         assert v is None or isinstance(v, str), v
         return (v or "").strip()
 
@@ -158,20 +196,27 @@ class xdfile:
         letters = ''.join(c for row in self.grid for c in row if c not in '#_.')
         return bool(letters) and all(c == 'X' for c in letters)
 
-    def rebus(self):
-        """returns rebus dict of only special (non A-Z) characters"""
-        rebusstr = self.get_header("Rebus")
-        r = {}
-        if rebusstr:
-            # comma-form separator: legacy but present in the corpus (xdlint XD109)
-            for p in re.split(r'[ ,]', rebusstr):
-                if not p:
-                    continue
-                cellchar, _, replstr = p.partition("=")
-                assert len(cellchar) == 1, (rebusstr, cellchar)
-                replstr = replstr.strip()
-                r[cellchar] = replstr
+    def rebus_rules(self):
+        """The rules of the Rebus field (spec 4.0), as a list of rebus.Rule.
+        Raises PuzzleParseError for a field the grammar doesn't allow."""
+        return xdrebus.parse_rebus(self.get_header("Rebus"))
 
+    def rebus(self):
+        """returns rebus dict of only special (non A-Z) characters: each key
+        and what its cells hold in the solution"""
+        try:
+            return xdrebus.solutions(self.rebus_rules())
+        except PuzzleParseError:
+            pass
+
+        # a field from before 4.0: rules split on spaces or commas
+        r = {}
+        for p in re.split(r'[ ,]', self.get_header("Rebus")):
+            if not p:
+                continue
+            cellchar, _, replstr = p.partition("=")
+            assert len(cellchar) == 1, (self.get_header("Rebus"), cellchar)
+            r[cellchar] = replstr.strip()
         return r
 
     def iterclues(self):
@@ -189,49 +234,171 @@ class xdfile:
 
         return puzzle
 
+    def section(self, name):
+        """The text of a section other than metadata, grid, clues and notes,
+        by its heading in any case, or None.  A heading that repeats gives
+        the sections joined."""
+        lines = [line for n, ls in self.sections if n.lower() == name.lower() for line in ls]
+        if not any(n.lower() == name.lower() for n, _ in self.sections):
+            return None
+        return EOL.join(lines)
+
+    def is_white(self, r, c):
+        return self.cell(r, c) not in NON_ANSWER_CHARS
+
+    def bars(self):
+        """The rows of the Bars section, a block being '.', or None."""
+        text = self.section("Bars")
+        if text is None:
+            return None
+        rows = [line.strip().replace(BLOCK_CHAR, '.') for line in text.splitlines() if line.strip()]
+        if [len(row) for row in rows] != [len(row) for row in self.grid]:
+            raise PuzzleParseError("the Bars section is not the shape of the grid")
+        for row in rows:
+            for ch in row:
+                if ch not in BAR_CHARS:
+                    raise PuzzleParseError("'%s' in the Bars section" % ch)
+        return rows
+
+    def entries(self):
+        """Every entry in the grid, as Entry(ref, direction, number, row, col,
+        length), in the order the cells are numbered.  An entry is a run of
+        two or more white cells that ends at a block, a spacer, the edge of
+        the grid or a bar."""
+        bars = self.bars()
+
+        def joined(r, c, dr, dc):
+            """whether (r, c) continues the run of the cell before it"""
+            if not self.is_white(r, c) or not self.is_white(r - dr, c - dc):
+                return False
+            return not bars or bars[r][c] not in ('+', '-' if dr else '|')
+
+        entries = []
+        number = 0
+        for r, row in enumerate(self.grid):
+            for c in range(len(row)):
+                if not self.is_white(r, c):
+                    continue
+                starts = []
+                for direction, dr, dc in (("A", 0, 1), ("D", 1, 0)):
+                    if joined(r, c, dr, dc):
+                        continue
+                    length = 1
+                    while joined(r + dr * length, c + dc * length, dr, dc):
+                        length += 1
+                    if length > 1:
+                        starts.append((direction, length))
+                if starts:
+                    number += 1
+                    for direction, length in starts:
+                        entries.append(Entry("%s%d" % (direction, number), direction, number, r, c, length))
+        return entries
+
+    def entry_cells(self, entry):
+        dr, dc = (0, 1) if entry.direction == "A" else (1, 0)
+        return [(entry.row + dr * i, entry.col + dc * i) for i in range(entry.length)]
+
     # generates: "A" or "D", clue_num, answer, r, c
     def iteranswers_full(self):
-
-        # construct rebus dict with all grid possibilities so that answers are complete
-        rebus = {}
-        for c in string.ascii_letters:
-            assert c not in rebus, c
-            rebus[c] = c.upper()
+        # every cell's solution: a letter, or what its rebus key stands for.
+        # A lowercase letter that isn't a declared key reads as its capital.
+        rebus = {c: c.upper() for c in string.ascii_letters}
         rebus.update(self.rebus())
 
-        # traverse grid and yield (dir, pos, answer)
-        clue_num = 1
+        for entry in self.entries():
+            answer = "".join(rebus.get(self.cell(r, c), self.cell(r, c)) for r, c in self.entry_cells(entry))
+            yield entry.direction, entry.number, answer, entry.row, entry.col
 
+    def is_solved(self, fill):
+        """Whether a fill solves the grid (spec 4.0, "Checking a solve").
+        fill has the grid's shape: rows of cells, each the string the cell
+        holds, "" when empty.  Blocks and unfilled ('?') cells are not checked."""
+        held = {}
         for r, row in enumerate(self.grid):
-            for c, cell in enumerate(row):
-                # compute number shown in box
-                new_clue = False
-                if self.cell(r, c - 1) in NON_ANSWER_CHARS:  # across clue start
-                    ncells = 0
-                    answer = ""
-                    while self.cell(r, c + ncells) not in NON_ANSWER_CHARS:
-                        cellval = self.cell(r, c + ncells)
-                        answer += rebus.get(cellval, cellval)
-                        ncells += 1
+            for c, ch in enumerate(row):
+                if ch in NON_ANSWER_CHARS or ch == UNKNOWN_CHAR:
+                    continue
+                if ch in string.ascii_uppercase:
+                    if fill[r][c] != ch:
+                        return False
+                else:
+                    held.setdefault(ch, []).append(fill[r][c] or "")
+        rules = self.rebus_rules()
+        if set(held) - {key for rule in rules for key in rule.keys}:
+            return False
+        return all(xdrebus.rule_is_solved(rule, held) for rule in rules)
 
-                    if ncells > 1:
-                        new_clue = True
-                        yield "A", clue_num, answer, r, c
+    def design(self):
+        """The Design section and its variants as a design.Design, or None."""
+        text = self.section("Design")
+        if text is None:
+            return None
+        design = xddesign.parse_design(text)
+        for name, lines in self.sections:
+            if name.lower().startswith("design:"):
+                xddesign.add_variant(design, name[len("design:"):], EOL.join(lines))
+        return design
 
-                if self.cell(r - 1, c) in NON_ANSWER_CHARS:  # down clue start
-                    ncells = 0
-                    answer = ""
-                    while self.cell(r + ncells, c) not in NON_ANSWER_CHARS:
-                        cellval = self.cell(r + ncells, c)
-                        answer += rebus.get(cellval, cellval)
-                        ncells += 1
+    def media(self):
+        """The Media section as {key in lowercase: URI}."""
+        media = {}
+        for line in (self.section("Media") or "").splitlines():
+            if not line.strip():
+                continue
+            key, colon, value = line.partition(":")
+            key = key.strip()
+            if not colon or not MEDIA_KEY_RE.match(key):
+                raise PuzzleParseError("not a 'key: URI' line in the Media section: %s" % line.strip())
+            if key.lower() in media:
+                raise PuzzleParseError("'%s' is defined twice in the Media section" % key)
+            media[key.lower()] = value.strip()
+        return media
 
-                    if ncells > 1:
-                        new_clue = True
-                        yield "D", clue_num, answer, r, c
+    def check(self):
+        """What in the file breaks a rule of spec 4.0, as a list of messages.
+        Reading a file doesn't refuse any of these."""
+        errors = []
 
-                if new_clue:
-                    clue_num += 1
+        def attempt(f):
+            try:
+                return f()
+            except PuzzleParseError as e:
+                errors.append(str(e))
+
+        seen = set()
+        for key, value in self.headers.items():
+            if not isinstance(value, str) or key.lower() in seen:
+                errors.append("the field '%s' is given more than once" % key)
+            seen.add(key.lower())
+        if errors:
+            return errors
+
+        if len({len(row) for row in self.grid}) > 1:
+            errors.append("the grid's rows are not the same length")
+
+        rules = attempt(self.rebus_rules)
+        if rules is not None:
+            declared = {key for rule in rules for key in rule.keys}
+            for ch in sorted(set("".join(self.grid))):
+                if ch not in string.ascii_uppercase and ch not in NON_ANSWER_CHARS and ch != UNKNOWN_CHAR and ch not in declared:
+                    errors.append("'%s' is in the grid and not in the Rebus field" % ch)
+
+        attempt(self.bars)
+        media = attempt(self.media) or {}
+        design = attempt(self.design)
+        if design:
+            if [len(row) for row in design.grid] != [len(row) for row in self.grid]:
+                errors.append("the design grid is not the shape of the grid")
+            for styles in [design.styles] + list(design.variants.values()):
+                for properties in styles.values():
+                    for value in properties.values():
+                        for key in DESIGN_REF_RE.findall(value):
+                            if key.lower() not in media:
+                                errors.append("ref names '%s', which the Media section doesn't define" % key)
+
+        for text in [v for v in self.headers.values()] + [body for pos, body, answer in self.clues] + [self.notes]:
+            errors.extend(xdown.check(text, media))
+        return errors
 
     def iteranswers(self):
         for direction, clue_num, answer, r, c in self.iteranswers_full():
@@ -275,25 +442,44 @@ class xdfile:
             nblanklines = 0
             yield section, line
 
-    @classmethod
-    def _explicit_sections(cls, lines):
+    def _explicit_sections(self, lines):
         """Yield (section, line) for a file with '## Section' headings.
         Order in the file is unimportant, so metadata is yielded first, then
-        grid, then clues.  Lines under other headings, and lines before the
-        first heading, are ignored."""
-        by_section = {1: [], 2: [], 3: []}
-        section = 0
+        grid, clues and notes.  Any other section is kept in self.sections
+        with its lines as written, and lines before the first heading are
+        ignored."""
+        by_section = {1: [], 2: [], 3: [], NOTES_SECTION: []}
+        section, other = 0, None
         for line in lines:
-            heading = cls._heading_section(line)
-            if heading is not None:
-                section = heading
-                continue
-            line = line.strip()
-            if line and section:
-                by_section[section].append(line)
+            m = SECTION_HEADING_RE.match(line)
+            if m:
+                name = " ".join(m.group(1).split())
+                section = NOTES_SECTION if name.lower() == "notes" else SECTION_NUMBERS.get(name.lower(), 0)
+                other = None
+                if not section:
+                    other = []
+                    self.sections.append([name, other])
+            elif other is not None:
+                other.append(line.rstrip())
+            elif section == NOTES_SECTION:
+                by_section[section].append(line.rstrip())
+            elif section and line.strip():
+                by_section[section].append(line.strip())
+
+        def trim(block):
+            """drop the blank lines at either end"""
+            while block and not block[0].strip():
+                del block[0]
+            while block and not block[-1].strip():
+                del block[-1]
+
+        for _, block in self.sections:
+            trim(block)
+        trim(by_section[NOTES_SECTION])
         for section in (1, 2, 3):
             for line in by_section[section]:
                 yield section, line
+        self.notes += "".join(line + EOL for line in by_section[NOTES_SECTION])
 
     def parse_xd(self, xd_contents):
         lines = xd_contents.splitlines()
@@ -329,31 +515,12 @@ class xdfile:
                     # belongs to the clue just above; metadata anywhere else
                     # is ignored here (xdlint reports it as XD021)
                     ref, key, value = m.groups()
-                    if self.clues and ref == "%s%s" % self.clues[-1][0]:
+                    if self.clues and ref == self.clues[-1].ref:
                         self.clue_metadata.setdefault(len(self.clues) - 1, []).append((key, value.strip()))
                     continue
 
                 # across or down clues
-                answer_idx = line.rfind("~")
-                if answer_idx > 0:
-                    clue = line[:answer_idx]
-                    answer = line[answer_idx + 1:]
-                else:
-                    clue, answer = line, ""
-
-                clue_idx = clue.find(".")
-
-                assert clue_idx > 0, "no clue number: " + clue
-                pos = clue[:clue_idx].strip()
-                clue = clue[clue_idx + 1:]
-
-                try:
-                    cluedir = pos[0]
-                    cluenum = int(pos[1:])
-                except Exception:
-                    cluedir = ""
-                    cluenum = pos  # fallback to strings for non-numeric clue "numbers"
-                self.clues.append(((cluedir, cluenum), clue.strip(), answer.strip()))
+                self.clues.append(parse_clue_line(line))
             else:  # anything remaining
                 if line:
                     self.notes += line + EOL
@@ -369,9 +536,11 @@ class xdfile:
             yield k, v
 
     def to_unicode(self, emit_clues=True):
-        # headers (section 1)
+        # A file with a section besides metadata, grid, clues and notes needs
+        # headings; any other file is written without them.
+        headed = bool(self.sections)
 
-        r = ""
+        r = "## Metadata" + SECTION_SEP if headed else ""
 
         if self.headers:
             for k, v in self.iterheaders():
@@ -383,17 +552,18 @@ class xdfile:
             r += "Title: %s" % parse_pathname(self.filename).base
             r += EOL
 
-        r += SECTION_SEP
+        r += EOL + "## Grid" + SECTION_SEP if headed else SECTION_SEP
 
         # grid (section 2)
         r += EOL.join(self.grid)
-        r += EOL + EOL + EOL
+        r += EOL + EOL + "## Clues" + SECTION_SEP if headed else EOL + EOL + EOL
 
         # clues (section 3)
         if emit_clues:
             prevdir = None
             for i, (pos, clue, answer) in enumerate(self.clues):
-                if not answer:
+                parsed = self.clues[i] if isinstance(self.clues[i], Clue) else None
+                if not answer and not parsed:
                     r += EOL
                     continue
 
@@ -404,18 +574,28 @@ class xdfile:
 
                 cluetext = (clue or "[XXX]").strip()
                 cluetext = " ".join(cluetext.splitlines())
-                r += "%s%s. %s ~ %s" % (cluedir, cluenum, cluetext, answer)
+                if parsed:
+                    # every answer, with an empty one written last as a closing ' ~'
+                    r += "%s. %s" % (parsed.ref, " ".join(parsed.body.splitlines()))
+                    r += "".join(" ~ " + a for a in parsed.answers if a)
+                    r += " ~" if "" in parsed.answers else ""
+                else:
+                    r += "%s%s. %s ~ %s" % (cluedir, cluenum, cluetext, answer)
                 r += EOL
 
                 for key, value in self.clue_metadata.get(i, []):
                     r += "%s%s ^%s: %s" % (cluedir, cluenum, key, value)
                     r += EOL
 
-            if self.notes:
+            if self.notes and not headed:
                 r += EOL + EOL
                 r += self.notes
 
-        r += EOL
+        if headed:
+            for name, lines in self.sections + ([["Notes", self.notes.rstrip(EOL).split(EOL)]] if self.notes else []):
+                r += EOL + "## %s" % name + SECTION_SEP + "".join(line + EOL for line in lines)
+        else:
+            r += EOL
 
         # some Postscript CE encodings can be caught here
         r = r.replace('\x91', "'")

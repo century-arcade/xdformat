@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from xdformat import xdown
 from xdformat.xdfile import xdfile
 
 DIR = Path(__file__).parent / "conformance"
@@ -13,65 +14,6 @@ CASES = sorted(p.stem for p in DIR.glob("*.xd"))
 CASE_KEYS = {"description", "spec", "error", "metadata", "grid", "entries", "rebus",
              "solve", "clues", "notes", "design", "media"}
 CLUE_KEYS = {"ref", "body", "answers", "metadata", "plain", "spans"}
-
-# Cases the reference parser doesn't pass yet.  Each is an expected failure, and
-# passing one fails the run until its name is taken off this list.
-NOT_YET = set("""
-bars-basic
-bars-blocks-and-edges
-bars-design-border-is-not-a-bar
-bars-invalid-shape
-clue-answer-first-word
-clue-answer-not-in-slot
-clue-empty-answer
-clue-empty-answer-trailing-whitespace
-clue-multiple-answers
-clue-references
-design-basic
-design-invalid-comma-in-rule-body
-design-invalid-grid-shape
-design-rule-syntax
-design-style-characters
-design-variants
-grid-blocks
-grid-run-of-one
-grid-spacer
-grid-unfilled
-grid-whitespace
-media-basic
-media-invalid-key-defined-twice
-media-invalid-undefined-ref
-metadata-invalid-duplicate-field
-rebus-basic
-rebus-case
-rebus-direction
-rebus-empty-cell
-rebus-independent-rules
-rebus-invalid-comma
-rebus-invalid-empty-option
-rebus-invalid-key-declared-twice
-rebus-invalid-key-twice-in-rule
-rebus-invalid-segment-count
-rebus-invalid-undeclared-key
-rebus-invalid-unknown-escape
-rebus-linked
-rebus-linked-empty
-rebus-linked-segments
-rebus-linked-shared-segment
-rebus-literal-characters
-rebus-options
-rebus-schrodinger
-rebus-whitespace
-sections-headings-any-order
-sections-implicit
-xdown-attributes
-xdown-invalid-clip-without-type
-xdown-invalid-src-and-ref
-xdown-literal
-xdown-text-spans
-xdown-unknown-span
-""".split())
-
 
 def load(name):
     xd = (DIR / (name + ".xd")).read_text(encoding="utf-8")
@@ -82,7 +24,6 @@ def load(name):
 def test_every_case_is_a_pair():
     assert CASES
     assert CASES == sorted(p.stem for p in DIR.glob("*.json"))
-    assert NOT_YET <= set(CASES)
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -119,51 +60,66 @@ def test_case_is_well_formed(name):
         assert set(design) == {"styles", "grid", "variants"}
 
 
-def unsupported(what):
-    pytest.fail("the reference parser doesn't expose %s yet" % what)
-
-
-def check(xd_text, expected):
-    """Compare what xdformat reads from xd_text with the expected parse.
-    As the parser gains each v4 feature, read it here in place of unsupported()."""
+def check(xd, expected):
+    """Compare what xdformat read from a file with the expected parse."""
     if expected.get("error"):
-        with pytest.raises(Exception):
-            xdfile(xd_text, filename="conformance.xd")
+        assert xd.check()
         return
-
-    xd = xdfile(xd_text, filename="conformance.xd")
+    assert xd.check() == []
 
     if "metadata" in expected:
-        headers = {k.lower(): v for k, v in xd.headers.items()}
         for key, value in expected["metadata"].items():
-            assert headers.get(key) == value
+            assert xd.get_header(key) == value
     if "grid" in expected:
         assert xd.grid == expected["grid"]
     if "notes" in expected:
         assert xd.notes.strip() == expected["notes"]
+    if "entries" in expected:
+        got = [dict(ref=e.ref, row=e.row, col=e.col, length=e.length) for e in xd.entries()]
+        assert sorted(got, key=lambda e: (e["ref"][0], int(e["ref"][1:]))) == expected["entries"]
+    if "rebus" in expected:
+        in_grid = set("".join(xd.grid))
+        got = [{"keys": list(rule.keys), "options": [list(option) for option in rule.options]}
+               for rule in xd.rebus_rules() if in_grid & set(rule.keys)]
+        assert got == expected["rebus"]
+    for fill in expected.get("solve", {}).get("accept", []):
+        assert xd.is_solved(fill), fill
+    for fill in expected.get("solve", {}).get("reject", []):
+        assert not xd.is_solved(fill), fill
     if "clues" in expected:
-        got = [(pos, body, answer) for pos, body, answer in xd.clues if pos != ("", "")]
-        assert len(got) == len(expected["clues"])
-        for i, ((pos, body, answer), clue) in enumerate(zip(got, expected["clues"])):
-            assert "%s%s" % pos == clue["ref"]
-            assert body == clue["body"]
-            assert ([answer] if answer else []) == clue["answers"]
-            if "metadata" in clue:
-                assert {k.lower(): v for k, v in xd.clue_metadata.get(i, [])} == clue["metadata"]
-            for key in ("plain", "spans"):
-                if key in clue:
-                    unsupported("a clue's " + key)
-    for key, what in [("entries", "entries with their cells"), ("rebus", "rebus rules"),
-                      ("solve", "a solve check"), ("design", "the Design section"),
-                      ("media", "the Media section")]:
-        if key in expected:
-            unsupported(what)
+        assert len(xd.clues) == len(expected["clues"])
+        for i, (clue, want) in enumerate(zip(xd.clues, expected["clues"])):
+            assert (clue.ref, clue.body, clue.answers) == (want["ref"], want["body"], want["answers"])
+            if "metadata" in want:
+                assert {k.lower(): v for k, v in xd.clue_metadata.get(i, [])} == want["metadata"]
+            if "plain" in want:
+                assert xdown.to_plain(clue.body) == want["plain"]
+            if "spans" in want:
+                got = [{"type": span.type, "attrs": span.attrs()} for span in xdown.spans(clue.body, xdown.ATTRIBUTE_TYPES)]
+                assert got == want["spans"]
+    if "design" in expected:
+        design = xd.design()
+        assert set(design.styles) == set(expected["design"]["styles"])
+        assert design.grid == expected["design"]["grid"]
+        assert set(design.variants) == set(expected["design"]["variants"])
+        for got, want in [(design.styles, expected["design"]["styles"])] + [
+                (design.variants[modes], styles) for modes, styles in expected["design"]["variants"].items()]:
+            assert set(got) == set(want)
+            for ch, properties in want.items():
+                assert {k: got[ch].get(k) for k in properties} == properties
+    if "media" in expected:
+        assert xd.media() == expected["media"]
 
 
-@pytest.mark.parametrize("name", [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, reason="not implemented yet")) if name in NOT_YET else name
-    for name in CASES
-])
+@pytest.mark.parametrize("name", CASES)
 def test_reference_parser(name):
     xd_text, expected = load(name)
-    check(xd_text, expected)
+    check(xdfile(xd_text, filename=name + ".xd"), expected)
+
+
+@pytest.mark.parametrize("name", [name for name in CASES if "invalid" not in name])
+def test_reference_parser_round_trip(name):
+    """What the parser writes reads back as the same puzzle."""
+    xd_text, expected = load(name)
+    written = xdfile(xd_text, filename=name + ".xd").to_unicode()
+    check(xdfile(written, filename=name + ".xd"), expected)

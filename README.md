@@ -55,6 +55,21 @@ for pos, clue, answer in xd.iterclues():
 print(xd.to_unicode())        # canonical .xd text
 ```
 
+It reads the [4.0 draft](doc/xd-format-v4.md):
+
+```python
+xd.clues[0].answers           # every answer on the clue line; [] when it states none
+xd.entries()                  # each entry's reference, first cell and length, with bars in place
+xd.rebus_rules()              # the Rebus field's rules, with their options
+xd.is_solved(fill)            # whether a fill solves the grid
+xd.design(), xd.media()       # the Design section with its variants, and the Media section
+xd.section("End Message")     # any other section's text
+xd.check()                    # what in the file breaks a rule of the spec
+xdformat.xdown.to_plain(clue) # a clue without its markup
+```
+
+Reading is lenient: a file that breaks a rule still parses, and `check()` says what is wrong with it.  The examples in [tests/conformance](tests/conformance) say what a reader should get from a file.
+
 The converters need the `[convert]` extra (pulls in [puzpy](https://github.com/alexdej/puzpy) and [ipuz](https://pypi.org/project/ipuz/)):
 
     pip install xdformat[convert]

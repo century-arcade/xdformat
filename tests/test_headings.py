@@ -90,16 +90,20 @@ def test_blank_lines_do_not_change_sections():
     assert xd.grid == ["AB", "CD"]
 
 
-def test_other_sections_ignored():
+def test_other_sections_kept_apart():
     headed = textwrap.dedent("""\
         ## Metadata
         Title: T
         ## Notes
-        Not part of any section the spec defines.
+        What a headingless file has after its clues.
         ## Grid
         AB
         ## Design
         O { decoration: circle }
+
+        O.
+        ## Doodles
+        No reader knows this heading.
         ## Clues
         A1. x ~ AB
     """)
@@ -107,7 +111,18 @@ def test_other_sections_ignored():
     assert xd.headers == {"Title": "T"}
     assert xd.grid == ["AB"]
     assert xd.clues == [(("A", 1), "x", "AB")]
-    assert xd.notes == ""
+    assert xd.notes == "What a headingless file has after its clues.\n"
+    assert xd.sections == [["Design", ["O { decoration: circle }", "", "O."]],
+                           ["Doodles", ["No reader knows this heading."]]]
+    assert xd.section("doodles") == "No reader knows this heading."
+
+
+def test_other_sections_survive_a_rewrite():
+    headed = "## Metadata\nTitle: T\n## Grid\nAB\n## Clues\nA1. x ~ AB\n## Doodles\nKept.\n## Notes\nA note.\n"
+    again = parse(parse(headed).to_unicode())
+    assert again.sections == [["Doodles", ["Kept."]]]
+    assert again.notes == "A note.\n"
+    assert again.clues == [(("A", 1), "x", "AB")]
 
 
 def test_lines_before_first_heading_ignored():
