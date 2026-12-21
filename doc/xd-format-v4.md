@@ -121,6 +121,26 @@ For the grid:
   a puzzle whose solution is missing or only partly recovered
 * Any other character is a rebus key, declared in the 'Rebus' field
 
+#### Entries and numbering
+
+A white cell is any cell but a block or a spacer.  An entry is a run of two
+or more white cells, across a row or down a column, that ends on each side at
+a block, a spacer, the edge of the grid or a [bar](#bars-optional-section).  A
+run of one cell is not an entry.
+
+Cells are numbered from 1, reading each row left to right from the top row
+down.  A cell gets the next number when an entry starts at it; an Across
+entry and a Down entry that start at the same cell share its number.  A clue
+reference is the entry's direction and the number of its first cell: `D3` is
+the Down entry that starts at cell 3.
+
+    AB#        1 2 #
+    CDE        3 . 4
+    #FG        # 5 .
+
+Here the Across entries are 1 (AB), 3 (CDE) and 5 (FG), and the Down entries
+are 1 (AC), 2 (BDF) and 4 (EG).
+
 ### Rebus
 
 The 'Rebus' field gives each rebus key the strings its cells accept:
@@ -803,6 +823,9 @@ still open are tracked in [issues](https://github.com/century-arcade/xdformat/is
 * Section headings are recommended, and required to use a design section; the
   implicit section order is still valid
 * A grid cell holds exactly one Unicode codepoint; larger graphemes are rebuses.
+* The rule for entries and their numbers is written down: an entry is a run
+  of two or more white cells, and a cell is numbered when an entry starts at
+  it.  The rule itself is unchanged.
 * Metadata field keys and clue metadata keys are case-insensitive; writers
   should emit titlecase.
 * Standard metadata fields can now be xdown formatted
